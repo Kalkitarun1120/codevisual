@@ -24276,7 +24276,7 @@ function g6({
     }
     async function xn(t) {
         if (se) return;
-        if (pe(!1), ut(!1), Te(``), j(``), t === `debug` && !e.active) {
+        if (pe(!1), ut(!1), Te(``), j(``), (t === `run` || t === `debug`) && !e.active) {
             e.show(`plans`);
             return
         }
@@ -24318,7 +24318,7 @@ function g6({
         else {
             de.current = !1, ce(`Starting`), ae(null), oe(0);
             try {
-                let __wantTrace = e.paidActive || (t === `debug` && e.active);
+                let __wantTrace = e.paidActive || e.active;
                 __wantTrace && p3(l);
                 let r = __wantTrace ? await e.recorder(l) : null;
                 if (de.current) throw Error(`Execution stopped.`);
@@ -24806,7 +24806,7 @@ function g6({
                             }), N.jsx(`strong`, {
                                 children: `Watch each line run`
                             }), N.jsx(`p`, {
-                                children: `Run code for free. You get 3 free visual debug trials — unlock Pro (₹9) or Max (₹49) to continue stepping through loops and data.`
+                                children: `After 3 free trials, unlock Pro (₹9 / 1 month) or Max (₹49 / 6 months) to run and debug code step by step.`
                             }), N.jsx(`button`, {
                                 className: `payBtn`,
                                 onClick: () => e.show(`plans`),

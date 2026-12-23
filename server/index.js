@@ -449,31 +449,35 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, local: true });
     }
 
-    // Code execution endpoints (free Run for everyone; visual tracing requires active plan, admin, or active trial pass)
+    // Code execution endpoints (require active plan, admin, or active free-trial pass)
     if (req.method === 'POST' && pathname === '/api/execute/java') {
+      const { visitorId } = auth.getOrCreateVisitorId(req);
+      if (!payments.canExecuteTrace(auth.getSessionUser(req), visitorId)) {
+        return sendJson(res, 403, { error: 'Your 3 free trials are used. Choose Pro (₹9 / 1 month) or Max (₹49 / 6 months) to continue.' });
+      }
       return sendJson(res, 200, await runners.runJava(await readJsonBody(req)));
     }
     if (req.method === 'POST' && pathname === '/api/execute/python') {
       const body = await readJsonBody(req);
       const { visitorId } = auth.getOrCreateVisitorId(req);
-      if (body.trace && !payments.canExecuteTrace(auth.getSessionUser(req), visitorId)) {
-        return sendJson(res, 403, { error: 'Your free visual debug trials are used. Choose Pro (₹9) or Max (₹49) to continue.' });
+      if (!payments.canExecuteTrace(auth.getSessionUser(req), visitorId)) {
+        return sendJson(res, 403, { error: 'Your 3 free trials are used. Choose Pro (₹9 / 1 month) or Max (₹49 / 6 months) to continue.' });
       }
       return sendJson(res, 200, await runners.runPython(body));
     }
     if (req.method === 'POST' && pathname === '/api/execute/cpp') {
       const body = await readJsonBody(req);
       const { visitorId } = auth.getOrCreateVisitorId(req);
-      if (body.trace && !payments.canExecuteTrace(auth.getSessionUser(req), visitorId)) {
-        return sendJson(res, 403, { error: 'Your free visual debug trials are used. Choose Pro (₹9) or Max (₹49) to continue.' });
+      if (!payments.canExecuteTrace(auth.getSessionUser(req), visitorId)) {
+        return sendJson(res, 403, { error: 'Your 3 free trials are used. Choose Pro (₹9 / 1 month) or Max (₹49 / 6 months) to continue.' });
       }
       return sendJson(res, 200, await runners.runNative('cpp', body));
     }
     if (req.method === 'POST' && pathname === '/api/execute/c') {
       const body = await readJsonBody(req);
       const { visitorId } = auth.getOrCreateVisitorId(req);
-      if (body.trace && !payments.canExecuteTrace(auth.getSessionUser(req), visitorId)) {
-        return sendJson(res, 403, { error: 'Your free visual debug trials are used. Choose Pro (₹9) or Max (₹49) to continue.' });
+      if (!payments.canExecuteTrace(auth.getSessionUser(req), visitorId)) {
+        return sendJson(res, 403, { error: 'Your 3 free trials are used. Choose Pro (₹9 / 1 month) or Max (₹49 / 6 months) to continue.' });
       }
       return sendJson(res, 200, await runners.runNative('c', body));
     }
