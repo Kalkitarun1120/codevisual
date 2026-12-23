@@ -16423,12 +16423,12 @@ var hg = Object.freeze({
     pro: {
         name: `Pro`,
         amount: 900,
-        months: 2
+        months: 1
     },
     max: {
         name: `Max`,
         amount: 4900,
-        months: 12
+        months: 6
     }
 }),
     gg = e => typeof e == `string` && Object.hasOwn(hg, e) ? hg[e] : null,
@@ -16464,7 +16464,7 @@ function bg(e) {
 
 function xg() {
     var e;
-    let [t, n] = D.useState({ config: { mode: `local-gmail` }, payments: false, manual: true, local: true }), [r, i] = D.useState(!0), [a, o] = D.useState(null), [s, c] = D.useState(null), [l, u] = D.useState(``), [d, f] = D.useState(``), [p, m] = D.useState(``), [h, g] = D.useState(null), _ = D.useRef(0), [v, y] = D.useState(`pro`), b = !s?.subscription && !s?.admin && (e = s?.review)?.status === `pending` && e.instantAccess === !0 && gg(e.plan) ? e.plan : null, x = !!(s?.subscription || s?.admin || b);
+    let [t, n] = D.useState({ config: { mode: `local-gmail` }, payments: false, manual: true, freeTrials: 3, trials: { used: 0, limit: 3, remaining: 3 }, local: true }), [r, i] = D.useState(!0), [a, o] = D.useState(null), [s, c] = D.useState(null), [l, u] = D.useState(``), [d, f] = D.useState(``), [p, m] = D.useState(``), [h, g] = D.useState(null), _ = D.useRef(0), [v, y] = D.useState(`pro`), b = !s?.subscription && !s?.admin && (e = s?.review)?.status === `pending` && e.instantAccess === !0 && gg(e.plan) ? e.plan : null, __paid = !!(s?.subscription || s?.admin || b), __trials = s?.trials || t?.trials || { used: 0, limit: t?.freeTrials ?? 3, remaining: t?.freeTrials ?? 3 }, x = __paid || __trials.remaining > 0;
 
     function S(e) {
         m(e), f(``)
@@ -16575,6 +16575,8 @@ function xg() {
         user: a,
         session: s,
         active: x,
+        paidActive: __paid,
+        trials: __trials,
         provisional: b,
         busy: l,
         message: d,
@@ -16636,11 +16638,16 @@ function xg() {
         }),
         recorder: async e => {
             try {
-                return (await yg(`debug`, {
+                let res = await yg(`debug`, {
                     language: e
-                })).recorder
-            } catch (e) {
-                throw f(e.message), e
+                });
+                if (res && res.trials) {
+                    c(prev => ({ ...(prev || {}), trials: res.trials }));
+                    n(prev => ({ ...(prev || {}), trials: res.trials }));
+                }
+                return res.recorder
+            } catch (err) {
+                throw S(`plans`), f(err.message), err
             }
         }
     }
@@ -17541,7 +17548,7 @@ function n1({
                 children: [N.jsxs(`strong`, {
                     children: [`₹`, e.amount / 100]
                 }), N.jsxs(`small`, {
-                    children: [d.name, ` · `, d.months, ` months`]
+                    children: [d.name, ` · `, d.months, d.months === 1 ? ` month` : ` months`]
                 })]
             })]
         }), N.jsxs(`div`, {
@@ -17781,9 +17788,9 @@ function i1({
                     })
                 }), N.jsx(`a`, {
                     className: `btnLink`,
-                    href: `/api/payments/export?format=xlsx`,
-                    download: `codevisual-payments.xlsx`,
-                    title: `Download Excel workbook (.xlsx)`,
+                    href: `/api/export/master`,
+                    download: `codevisual-master.xlsx`,
+                    title: `Download master Excel workbook (Logins + Users + Payments + Subscriptions)`,
                     style: {
                         display: `inline-flex`,
                         alignItems: `center`,
@@ -17798,7 +17805,7 @@ function i1({
                         textDecoration: `none`,
                         whiteSpace: `nowrap`
                     },
-                    children: `Excel .xlsx`
+                    children: `Master Excel (.xlsx)`
                 }), N.jsx(`a`, {
                     className: `btnLink`,
                     href: `/api/payments/export?format=csv`,
@@ -17904,7 +17911,7 @@ function s1({
         children: [N.jsxs(`button`, {
             className: `planButton`,
             onClick: () => e.show(`plans`),
-            children: [e.session?.sandbox ? `Test plans` : e.session?.admin ? `Owner` : hg[e.session?.subscription?.plan || e.provisional]?.name || `Plans`, e.session?.subscription && N.jsxs(`span`, {
+            children: [e.session?.sandbox ? `Test plans` : e.session?.admin ? `Owner` : hg[e.session?.subscription?.plan || e.provisional]?.name || (e.trials?.remaining > 0 ? e.trials.remaining + (e.trials.remaining === 1 ? ` free trial` : ` free trials`) : `Plans`), e.session?.subscription && N.jsxs(`span`, {
                 className: `expires`,
                 children: [`Expires `, a1(e.session.subscription.end).split(`,`)[0]]
             })]
@@ -17946,6 +17953,46 @@ function c1({
                 children: N.jsx(yn, {
                     size: 15
                 })
+            }), N.jsx(`a`, {
+                className: `btnLink`,
+                href: `/api/export/master`,
+                download: `codevisual-master.xlsx`,
+                title: `Download master Excel workbook (Logins + Users + Payments + Subscriptions)`,
+                style: {
+                    display: `inline-flex`,
+                    alignItems: `center`,
+                    height: `35px`,
+                    padding: `0 11px`,
+                    borderRadius: `8px`,
+                    border: `1px solid rgba(185, 160, 245, 0.55)`,
+                    background: `#13111E`,
+                    color: `#B9A0F5`,
+                    fontSize: `12.5px`,
+                    fontWeight: `700`,
+                    textDecoration: `none`,
+                    whiteSpace: `nowrap`
+                },
+                children: `Master Excel (.xlsx)`
+            }), N.jsx(`a`, {
+                className: `btnLink`,
+                href: `/api/users/export?format=csv`,
+                download: `codevisual-users.csv`,
+                title: `Download users CSV (.csv)`,
+                style: {
+                    display: `inline-flex`,
+                    alignItems: `center`,
+                    height: `35px`,
+                    padding: `0 10px`,
+                    borderRadius: `8px`,
+                    border: `1px solid rgba(200, 197, 209, 0.35)`,
+                    background: `#13111E`,
+                    color: `#C8C5D1`,
+                    fontSize: `12.5px`,
+                    fontWeight: `600`,
+                    textDecoration: `none`,
+                    whiteSpace: `nowrap`
+                },
+                children: `CSV`
             })]
         }), N.jsx(`p`, {
             children: `Active users had CodeVisual open in the last 3 minutes.`
@@ -18230,7 +18277,7 @@ function p1({
                     }), N.jsx(f1, {
                         id: t
                     }), N.jsxs(`small`, {
-                        children: [`for `, n.months, ` months`]
+                        children: [`for `, n.months, n.months === 1 ? ` month` : ` months`]
                     }), N.jsxs(`b`, {
                         className: `equivalent`,
                         children: [`₹`, (n.amount / 100 / n.months).toFixed(2), `/month`]
@@ -18342,7 +18389,7 @@ function h1({
     let n = e.session?.subscription,
         r = e.page === `payments` && e.session?.admin,
         i = e.page === `members` && e.session?.admin,
-        a = e.page === `plans` && (!e.active || e.session?.sandbox || e.provisional);
+        a = e.page === `plans` && (!e.paidActive || e.session?.sandbox || e.provisional);
     return N.jsx(`dialog`, {
         className: r ? `accountDialog reviewDashboard` : `accountDialog`,
         ref: t,
@@ -24271,8 +24318,9 @@ function g6({
         else {
             de.current = !1, ce(`Starting`), ae(null), oe(0);
             try {
-                e.active && p3(l);
-                let r = e.active ? await e.recorder(l) : null;
+                let __wantTrace = e.paidActive || (t === `debug` && e.active);
+                __wantTrace && p3(l);
+                let r = __wantTrace ? await e.recorder(l) : null;
                 if (de.current) throw Error(`Execution stopped.`);
                 l === `cpp` && r && (le.current = {
                     uid: e.user?.uid || `guest`,
@@ -24732,7 +24780,7 @@ function g6({
                         })]
                     }), N.jsxs(`div`, {
                         className: `stage`,
-                        children: [!e.active && N.jsxs(`div`, {
+                        children: [!e.active && !bt && N.jsxs(`div`, {
                             className: `lockedViz`,
                             children: [N.jsx(m1, {
                                 account: e,
@@ -24758,13 +24806,13 @@ function g6({
                             }), N.jsx(`strong`, {
                                 children: `Watch each line run`
                             }), N.jsx(`p`, {
-                                children: `Run code for free. Step through loops and watch each value change with Pro or Max.`
+                                children: `Run code for free. You get 3 free visual debug trials — unlock Pro (₹9) or Max (₹49) to continue stepping through loops and data.`
                             }), N.jsx(`button`, {
                                 className: `payBtn`,
                                 onClick: () => e.show(`plans`),
                                 children: `View plans`
                             })]
-                        }), e.active && N.jsxs(N.Fragment, {
+                        }), (e.active || bt > 0) && N.jsxs(N.Fragment, {
                             children: [N.jsx(S0, {
                                 emptyText: x && !T.trim() ? `Add JavaScript to script.js, then press Debug.` : void 0,
                                 setPlaying: pe,

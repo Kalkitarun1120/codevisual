@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { spawnSync } = require('child_process');
 
 // Load optional .env file from project root (without external dependencies)
 (function loadDotEnv() {
@@ -30,8 +31,13 @@ const crypto = require('crypto');
 const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const AUTH_STORE_PATH = path.join(DATA_DIR, 'auth_store.json');
+const USERS_CSV_PATH = path.join(DATA_DIR, 'users.csv');
+const USERS_XLSX_PATH = path.join(DATA_DIR, 'users.xlsx');
+const USERS_EXCEL_SCRIPT = path.join(__dirname, 'export_users_excel.py');
 const SESSION_COOKIE = 'cl_session';
+const VISITOR_COOKIE = 'cl_visitor';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const VISITOR_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 
 function loadAuthStore() {
   try {
@@ -40,22 +46,121 @@ function loadAuthStore() {
       return {
         users: parsed.users && typeof parsed.users === 'object' ? parsed.users : {},
         sessions: parsed.sessions && typeof parsed.sessions === 'object' ? parsed.sessions : {},
+        logins: Array.isArray(parsed.logins) ? parsed.logins : [],
       };
     }
   } catch {}
-  return { users: {}, sessions: {} };
+  return { users: {}, sessions: {}, logins: [] };
 }
 
-function saveAuthStore(store) {
+function csvCell(val) {
+  const s = val === null || val === undefined ? '' : String(val);
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+function fmtIst(ts) {
+  if (!ts) return '';
+  const d = new Date(Number(ts) + 5.5 * 3600 * 1000);
+  return d.toISOString().replace('T', ' ').slice(0, 19) + ' IST';
+}
+
+function buildUsersExportPayload(store) {
+  let payments = null;
+  try { payments = require('./payments'); } catch {}
+  const users = Object.values(store.users || {})
+    .sort((a, b) => (b.lastLoginAt || 0) - (a.lastLoginAt || 0))
+    .map((u) => {
+      const sub = payments ? payments.getSubscription(u.uid) : null;
+      const isAdmin = payments ? payments.isAdminUser(u) : false;
+      const trials = payments ? payments.getTrialStatus(u, null) : { used: 0, remaining: 3 };
+      return {
+        ...u,
+        plan: isAdmin ? 'ADMIN' : (sub ? sub.plan : 'FREE'),
+        planExpiresAt: sub ? sub.end : null,
+        trialsUsed: trials.used,
+        trialsRemaining: isAdmin || sub ? 'UNLIMITED' : trials.remaining,
+      };
+    });
+  return { users, logins: store.logins || [] };
+}
+
+function exportUsersSpreadsheets(store) {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const payload = buildUsersExportPayload(store);
+
+    // 1. Write UTF-8 BOM CSV (opens cleanly in Excel)
+    const headers = [
+      'User ID', 'Name', 'Email', 'Provider', 'Email Verified',
+      'Sign-In Count', 'First Login (IST)', 'Last Login (IST)', 'Last Active (IST)',
+      'Plan', 'Plan Expires (IST)', 'Free Trials Used', 'Free Trials Left',
+    ];
+    const lines = [headers.map(csvCell).join(',')];
+    for (const u of payload.users) {
+      lines.push([
+        u.uid || '',
+        u.displayName || '',
+        u.email || '',
+        u.provider || '',
+        u.emailVerified ? 'YES' : 'NO',
+        u.signInCount || 0,
+        fmtIst(u.createdAt),
+        fmtIst(u.lastLoginAt),
+        fmtIst(u.lastActiveAt),
+        String(u.plan || 'FREE').toUpperCase(),
+        fmtIst(u.planExpiresAt),
+        u.trialsUsed || 0,
+        u.trialsRemaining,
+      ].map(csvCell).join(','));
+    }
+    fs.writeFileSync(USERS_CSV_PATH, '\uFEFF' + lines.join('\r\n') + '\r\n', 'utf8');
+
+    // 2. Write real multi-sheet Microsoft Excel .xlsx workbook (Users + Login History)
+    const tmpXlsx = USERS_XLSX_PATH + '.tmp';
+    const safePayload = {
+      ...payload,
+      users: payload.users.map((u) => ({
+        ...u,
+        trialsRemaining: u.trialsRemaining === 'UNLIMITED' ? -1 : u.trialsRemaining,
+      })),
+    };
+    const res = spawnSync('python', [USERS_EXCEL_SCRIPT, tmpXlsx], {
+      input: JSON.stringify(safePayload),
+      encoding: 'utf8',
+      timeout: 8000,
+      windowsHide: true,
+    });
+    if (res.status === 0 && fs.existsSync(tmpXlsx)) {
+      try {
+        fs.renameSync(tmpXlsx, USERS_XLSX_PATH);
+      } catch {
+        const latestCopy = path.join(DATA_DIR, 'users_latest.xlsx');
+        try { fs.renameSync(tmpXlsx, latestCopy); } catch {}
+      }
+    }
+  } catch (err) {
+    console.warn('Could not export users spreadsheet:', err.message);
+  }
+}
+
+function saveAuthStore(store, shouldExport = false) {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(AUTH_STORE_PATH, JSON.stringify(store, null, 2), 'utf8');
+    if (shouldExport) {
+      exportUsersSpreadsheets(store);
+      try { require('./master_excel').syncMasterExcel(); } catch {}
+    }
   } catch (err) {
     console.warn('Could not persist auth store:', err.message);
   }
 }
 
 const authStore = loadAuthStore();
+// Ensure users.xlsx and users.csv exist immediately on startup
+if (!fs.existsSync(USERS_XLSX_PATH) || !fs.existsSync(USERS_CSV_PATH)) {
+  exportUsersSpreadsheets(authStore);
+}
 
 function parseCookies(req) {
   const map = {};
@@ -128,16 +233,28 @@ function publicUser(user) {
   };
 }
 
-function buildSessionPayload(user) {
+function getOrCreateVisitorId(req) {
+  const existing = parseCookies(req)[VISITOR_COOKIE];
+  if (existing && /^[a-f0-9]{16,48}$/i.test(existing)) {
+    return { visitorId: existing, setCookie: null };
+  }
+  const visitorId = crypto.randomBytes(16).toString('hex');
+  const setCookie = `${VISITOR_COOKIE}=${visitorId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(VISITOR_TTL_MS / 1000)}`;
+  return { visitorId, setCookie };
+}
+
+function buildSessionPayload(user, visitorId) {
   const payments = require('./payments');
   const now = Date.now();
   const manual = payments.getUpiConfig().enabled;
+  const trials = payments.getTrialStatus(user, visitorId);
   if (!user) {
     return {
       uid: 'guest',
       email: '',
       admin: false,
       manual,
+      trials,
       subscription: null,
       review: null,
       now,
@@ -153,6 +270,7 @@ function buildSessionPayload(user) {
     photoURL: user.photoURL,
     admin,
     manual,
+    trials,
     subscription,
     review,
     now,
@@ -199,7 +317,17 @@ function upsertUser({ uid, email, displayName, photoURL, provider, emailVerified
     signInCount: (existing.signInCount || 0) + 1,
   };
   authStore.users[key] = user;
-  saveAuthStore(authStore);
+  if (!Array.isArray(authStore.logins)) authStore.logins = [];
+  authStore.logins.unshift({
+    uid: user.uid,
+    displayName: user.displayName,
+    email: user.email,
+    provider: user.provider,
+    emailVerified: user.emailVerified,
+    timestamp: now,
+  });
+  if (authStore.logins.length > 5000) authStore.logins.length = 5000;
+  saveAuthStore(authStore, true);
   return user;
 }
 
@@ -251,8 +379,12 @@ function authConfig() {
 }
 
 module.exports = {
+  USERS_CSV_PATH,
+  USERS_XLSX_PATH,
+  exportUsersNow: () => exportUsersSpreadsheets(authStore),
   authConfig,
   getSessionUser,
+  getOrCreateVisitorId,
   createSession,
   clearSession,
   publicUser,

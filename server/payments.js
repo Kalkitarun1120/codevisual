@@ -12,8 +12,8 @@ const XLSX_PATH = path.join(DATA_DIR, 'payments.xlsx');
 const EXCEL_SCRIPT = path.join(__dirname, 'export_excel.py');
 
 const PLANS = Object.freeze({
-  pro: { id: 'pro', name: 'Pro', amount: 900, months: 2 },
-  max: { id: 'max', name: 'Max', amount: 4900, months: 12 },
+  pro: { id: 'pro', name: 'Pro', amount: 900, months: 1 },
+  max: { id: 'max', name: 'Max', amount: 4900, months: 6 },
 });
 
 function getUpiConfig() {
@@ -21,11 +21,14 @@ function getUpiConfig() {
   const payeeName = (process.env.UPI_PAYEE_NAME || 'CodeVisual').trim() || 'CodeVisual';
   const adminEmail = (process.env.ADMIN_EMAIL || 'knowmigo1120@gmail.com').trim().toLowerCase();
   const instantAccess = String(process.env.INSTANT_ACCESS_ON_UTR || 'false').trim().toLowerCase() === 'true';
+  const parsedTrials = Number(process.env.FREE_TRIALS);
+  const freeTrials = Number.isFinite(parsedTrials) && parsedTrials >= 0 ? Math.floor(parsedTrials) : 3;
   return {
     upiId,
     payeeName,
     adminEmail,
     instantAccess,
+    freeTrials,
     enabled: !!upiId,
   };
 }
@@ -38,10 +41,11 @@ function loadStore() {
         orders: parsed.orders && typeof parsed.orders === 'object' ? parsed.orders : {},
         reviews: Array.isArray(parsed.reviews) ? parsed.reviews : [],
         subscriptions: parsed.subscriptions && typeof parsed.subscriptions === 'object' ? parsed.subscriptions : {},
+        trials: parsed.trials && typeof parsed.trials === 'object' ? parsed.trials : {},
       };
     }
   } catch {}
-  return { orders: {}, reviews: [], subscriptions: {} };
+  return { orders: {}, reviews: [], subscriptions: {}, trials: {} };
 }
 
 function csvCell(val) {
@@ -111,6 +115,7 @@ function saveStore(store) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(STORE_PATH, JSON.stringify(store, null, 2), 'utf8');
     exportSpreadsheets(store);
+    try { require('./master_excel').syncMasterExcel(); } catch {}
   } catch (err) {
     console.warn('Could not persist payments store:', err.message);
   }
@@ -146,6 +151,54 @@ function getLatestReview(uid) {
   if (!matches.length) return null;
   matches.sort((a, b) => (b.submittedAt || 0) - (a.submittedAt || 0));
   return matches[0];
+}
+
+const TRACE_PASS_TTL_MS = 60 * 1000;
+const activeTracePasses = new Map();
+
+function trialKeyFor(user, visitorId) {
+  if (user && user.uid) return 'user:' + user.uid;
+  if (visitorId) return 'guest:' + visitorId;
+  return 'guest:anon';
+}
+
+function getTrialStatus(user, visitorId) {
+  const limit = getUpiConfig().freeTrials;
+  const key = trialKeyFor(user, visitorId);
+  const used = Number((store.trials && store.trials[key] && store.trials[key].used) || 0);
+  const remaining = Math.max(0, limit - used);
+  return { used, limit, remaining };
+}
+
+function consumeDebugAccess(user, visitorId) {
+  // Paid users and admins always have unlimited visual debugging
+  if (hasDebugAccess(user)) {
+    return { allowed: true, usedTrial: false, paid: true, trials: getTrialStatus(user, visitorId) };
+  }
+  const key = trialKeyFor(user, visitorId);
+  const status = getTrialStatus(user, visitorId);
+  if (status.remaining <= 0) {
+    return { allowed: false, usedTrial: false, paid: false, trials: status };
+  }
+  if (!store.trials) store.trials = {};
+  store.trials[key] = {
+    used: status.used + 1,
+    email: user ? user.email : '',
+    lastUsedAt: Date.now(),
+  };
+  saveStore(store);
+  // Grant a short-lived trace pass so /api/execute/{python,cpp,c} does not double-charge this click
+  activeTracePasses.set(key, Date.now() + TRACE_PASS_TTL_MS);
+  return { allowed: true, usedTrial: true, paid: false, trials: getTrialStatus(user, visitorId) };
+}
+
+function canExecuteTrace(user, visitorId) {
+  if (hasDebugAccess(user)) return true;
+  const key = trialKeyFor(user, visitorId);
+  const exp = activeTracePasses.get(key) || 0;
+  if (exp > Date.now()) return true;
+  activeTracePasses.delete(key);
+  return false;
 }
 
 function hasDebugAccess(user) {
@@ -390,6 +443,9 @@ module.exports = {
   getSubscription,
   getLatestReview,
   hasDebugAccess,
+  getTrialStatus,
+  consumeDebugAccess,
+  canExecuteTrace,
   createManualCheckout,
   submitManualUtr,
   listReviews,
