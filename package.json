@@ -1,0 +1,10 @@
+{
+  "name": "code-visual",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CodeVisual — Hybrid Lavender visual debugger for Java, C++, C, Python, HTML, CSS, and JavaScript",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js"
+  }
+}

@@ -1,0 +1,560 @@
+/*
+ * Code Visual — Hybrid Lavender Blueprint Theme
+ * Palette (6 core colours + allowed neutrals):
+ *   Midnight      #090811  (flat background + 60px grid)
+ *   Charcoal      #292536  (cards & code windows, radius 26px)
+ *   Lavender      #B9A0F5  (process / step / active / primary CTA)
+ *   Royal Violet  #7654B8  (header tint 38%, problem border, blueprint glow)
+ *   Pearl         #F8F6FC  (primary text, strings)
+ *   Soft Silver   #C8C5D1  (borders @55%, secondary text, punctuation)
+ *   Extras:       #13111E  (pill fill), #5F5D67 (muted text)
+ */
+
+:root {
+  --km-midnight: #090811;
+  --km-pill: #13111E;
+  --km-charcoal: #292536;
+  --km-lavender: #B9A0F5;
+  --km-violet: #7654B8;
+  --km-pearl: #F8F6FC;
+  --km-silver: #C8C5D1;
+  --km-silver-55: rgba(200, 197, 209, 0.55);
+  --km-silver-28: rgba(200, 197, 209, 0.28);
+  --km-violet-38: rgba(118, 84, 184, 0.38);
+  --km-violet-20: rgba(118, 84, 184, 0.20);
+  --km-violet-16: rgba(118, 84, 184, 0.16);
+  --km-lavender-12: rgba(185, 160, 245, 0.12);
+  --km-lavender-24: rgba(185, 160, 245, 0.24);
+  --km-muted: #5F5D67;
+
+  /* Remap base app CSS variables to Hybrid Lavender palette */
+  --graphite: #5F5D67;
+  --silver: #C8C5D1;
+  --cream: #F8F6FC;
+  --steel: #7654B8;
+  --orchid: #B9A0F5;
+  --lavender: #B9A0F5;
+  --sage: #B9A0F5;
+  --gold: #B9A0F5;
+  --tan: #C8C5D1;
+  --umber: #292536;
+  --bronze: #7654B8;
+  --ink: #090811;
+  --page: #090811;
+  --recess: #090811;
+  --editor: #13111E;
+  --surface: #292536;
+  --panel: #1E1A2B;
+  --raised: #13111E;
+  --cell: #13111E;
+  --rule: rgba(200, 197, 209, 0.32);
+  --shade: rgba(118, 84, 184, 0.24);
+  --selected: rgba(185, 160, 245, 0.20);
+  --focus: #B9A0F5;
+  --accent: #B9A0F5;
+  --text: #F8F6FC;
+  --sub: #C8C5D1;
+  --dim: #5F5D67;
+  --mono: "JetBrains Mono", "JetBrains Mono Variable", Consolas, monospace;
+
+  color: var(--km-pearl);
+  background: var(--km-midnight);
+  font-family: "Inter", "Inter Variable", system-ui, -apple-system, sans-serif;
+}
+
+body {
+  background-color: var(--km-midnight) !important;
+  background-image:
+    radial-gradient(ellipse 60% 45% at 20% 10%, rgba(118, 84, 184, 0.12), transparent 60%),
+    linear-gradient(to right, rgba(200, 197, 209, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(200, 197, 209, 0.03) 1px, transparent 1px) !important;
+  background-size: auto, 60px 60px, 60px 60px !important;
+  color: var(--km-pearl) !important;
+}
+
+/* Header & Brand */
+header {
+  background: rgba(19, 17, 30, 0.94) !important;
+  border-bottom: 1px solid var(--km-silver-28) !important;
+  backdrop-filter: blur(8px);
+}
+
+.brand {
+  color: var(--km-pearl) !important;
+  font-family: "Inter", system-ui, sans-serif !important;
+  font-weight: 700 !important;
+  font-size: 18px !important;
+  letter-spacing: -0.02em !important;
+  gap: 8px !important;
+}
+
+/* Reset legacy CodeNLoop logo crop, hue-shift, blend-mode, and oversized box */
+.loopLogo {
+  width: 28px !important;
+  height: 28px !important;
+  aspect-ratio: 1 / 1 !important;
+  mix-blend-mode: normal !important;
+  border-radius: 50% !important;
+  overflow: hidden !important;
+  border: 1.5px solid rgba(185, 160, 245, 0.55) !important;
+  background: #090811 !important;
+  flex-shrink: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  position: relative !important;
+}
+
+.welcome .loopLogo {
+  width: 34px !important;
+  height: 34px !important;
+}
+
+.brand .loopLogo img,
+.loopLogo img,
+.topbar .brand img {
+  position: static !important;
+  top: auto !important;
+  left: auto !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  object-position: center !important;
+  filter: none !important;
+  transform: scale(1.06) !important;
+  border-radius: 50% !important;
+  box-shadow: none !important;
+  display: block !important;
+}
+
+.brand::after {
+  content: none !important;
+  display: none !important;
+}
+
+/* Social icon pills (Instagram & YouTube beside brand name) */
+.welcomeBrandRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.socialLinks {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 4px;
+  flex-shrink: 0;
+}
+
+.socialIcon {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--km-pill);
+  border: 1px solid var(--km-silver-28);
+  color: var(--km-silver);
+  text-decoration: none;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.socialIcon:hover {
+  border-color: var(--km-lavender);
+  color: var(--km-lavender);
+  background: rgba(185, 160, 245, 0.10);
+}
+
+.socialIcon:active {
+  transform: scale(0.94);
+}
+
+.poweredBy {
+  font: 500 11.5px/1 "Inter", system-ui, sans-serif;
+  color: var(--km-silver);
+  opacity: 0.85;
+  margin-left: 6px;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+
+.poweredBy b {
+  color: var(--km-lavender);
+  font-weight: 700;
+}
+
+@media (max-width: 760px) {
+  .poweredBy {
+    display: none;
+  }
+}
+
+/* Buttons — clean, normal rounded corners */
+button,
+.select {
+  background: var(--km-pill);
+  border: 1px solid var(--km-silver-28);
+  border-radius: 8px;
+  color: var(--km-pearl);
+  font-weight: 500;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+button:hover:not(:disabled),
+.select:hover {
+  border-color: var(--km-lavender);
+  box-shadow: none;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.debug.primary,
+.play,
+.payBtn {
+  background: var(--km-lavender) !important;
+  color: var(--km-midnight) !important;
+  border: 1px solid var(--km-lavender) !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+
+.debug.primary:hover:not(:disabled),
+.play:hover:not(:disabled),
+.payBtn:hover:not(:disabled) {
+  background: var(--km-pearl) !important;
+  border-color: var(--km-pearl) !important;
+  color: var(--km-midnight) !important;
+  box-shadow: none !important;
+}
+
+/* Main Editor & Visualizer Cards — clean, normal proportions */
+.leftPanel,
+.rightPanel {
+  background: var(--km-charcoal) !important;
+  border: 1px solid var(--km-silver-28) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35) !important;
+}
+
+.bar {
+  background: linear-gradient(90deg, rgba(118, 84, 184, 0.22), rgba(41, 37, 54, 0.96)) !important;
+  border-bottom: 1px solid var(--km-silver-28) !important;
+  font-family: "Inter", system-ui, sans-serif !important;
+  letter-spacing: 0;
+  color: var(--km-pearl) !important;
+}
+
+.vizBar > svg {
+  color: var(--km-lavender) !important;
+}
+
+.vizBar .select:first-of-type {
+  color: var(--km-lavender) !important;
+  font-weight: 600;
+}
+
+/* Stage — calm, normal grid with no pulsing animation */
+.stage {
+  background-color: var(--km-midnight) !important;
+  background-image:
+    linear-gradient(to right, rgba(200, 197, 209, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(200, 197, 209, 0.04) 1px, transparent 1px) !important;
+  background-size: 40px 40px !important;
+  animation: none !important;
+  box-shadow: none !important;
+}
+
+/* CodeMirror Code Window */
+.cm-editor {
+  background: var(--km-pill) !important;
+  font-family: var(--mono) !important;
+}
+
+.cm-gutters {
+  background: var(--km-pill) !important;
+  color: var(--km-muted) !important;
+  border-right: 1px solid rgba(200, 197, 209, 0.14) !important;
+}
+
+.cm-activeLineGutter {
+  color: var(--km-lavender) !important;
+  font-weight: 700 !important;
+  background: var(--km-lavender-12) !important;
+}
+
+.cm-activeLine {
+  background: var(--km-lavender-12) !important;
+  box-shadow: inset 3px 0 0 var(--km-lavender) !important;
+}
+
+.cm-line.executed {
+  background: rgba(185, 160, 245, 0.16) !important;
+  box-shadow: inset 3px 0 0 var(--km-lavender) !important;
+}
+
+/* Vibrant multi-color syntax highlighting for Python / JS / HTML / CSS fallback tokens */
+.tok-kw   { color: #C084FC; font-weight: 600; }
+.tok-type { color: #38BDF8; }
+.tok-fn   { color: #FDE047; }
+.tok-str  { color: #4ADE80; }
+.tok-num  { color: #FB923C; }
+.tok-tag  { color: #F472B6; }
+.tok-attr { color: #67E8F9; }
+.tok-com  { color: #7C859C; font-style: italic; }
+.tok-op   { color: #CBD5E1; }
+
+/* Table / Memory / Array Cards */
+.cell {
+  background: var(--km-pill) !important;
+  border: 1px solid var(--km-silver-28) !important;
+  border-radius: 7px !important;
+  color: var(--km-pearl) !important;
+  font-family: var(--mono) !important;
+  font-weight: 600 !important;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.cell.lit {
+  background: rgba(185, 160, 245, 0.20) !important;
+  border-color: var(--km-lavender) !important;
+  color: var(--km-pearl) !important;
+  box-shadow: none !important;
+}
+
+.varName,
+.changed {
+  color: var(--km-lavender) !important;
+  font-family: var(--mono) !important;
+  font-weight: 700 !important;
+}
+
+.varBadge {
+  border-radius: 999px !important;
+  font-family: var(--mono) !important;
+  letter-spacing: 1px !important;
+  font-weight: 700 !important;
+}
+
+.varBadge.created,
+.varBadge.updated {
+  background: var(--km-lavender) !important;
+  color: var(--km-midnight) !important;
+}
+
+.varBadge.used {
+  background: var(--km-violet-38) !important;
+  color: var(--km-pearl) !important;
+}
+
+/* Call Stack & Explanation Bar */
+.explain {
+  background: var(--km-pill) !important;
+  border-top: 2px solid var(--km-violet-38) !important;
+  color: var(--km-pearl) !important;
+  font-family: "Inter", system-ui, sans-serif !important;
+  font-weight: 600 !important;
+}
+
+.call {
+  border-bottom: 1px solid rgba(200, 197, 209, 0.18) !important;
+  font-family: var(--mono) !important;
+}
+
+.call span,
+.call svg {
+  color: var(--km-silver) !important;
+}
+
+/* Error / Problem Styling (Royal Violet border + Silver text) */
+.error {
+  color: var(--km-silver) !important;
+  border-left: 3px solid var(--km-violet) !important;
+  background: rgba(118, 84, 184, 0.14) !important;
+  padding: 6px 10px !important;
+  border-radius: 8px !important;
+}
+
+/* Transport Controls */
+.transport .tool {
+  background: var(--km-pill) !important;
+  border: 2px solid var(--km-silver-28) !important;
+  color: var(--km-pearl) !important;
+  border-radius: 999px !important;
+}
+
+.transport .tool:hover:not(:disabled) {
+  border-color: var(--km-lavender) !important;
+  color: var(--km-lavender) !important;
+}
+
+.transport .play {
+  background: var(--km-lavender) !important;
+  color: var(--km-midnight) !important;
+  border-color: var(--km-lavender) !important;
+  box-shadow: 0 0 20px rgba(185, 160, 245, 0.40) !important;
+}
+
+/* Range Scrubber / Progress Rail */
+input[type="range"] {
+  accent-color: var(--km-lavender);
+}
+
+/* Console / Output */
+.output {
+  background: var(--km-pill) !important;
+  font-family: var(--mono) !important;
+  color: var(--km-pearl) !important;
+}
+
+.consoleBar {
+  background: linear-gradient(90deg, rgba(118, 84, 184, 0.30), rgba(19, 17, 30, 0.96)) !important;
+  border-top: 1px solid var(--km-silver-28) !important;
+  border-bottom: 1px solid rgba(200, 197, 209, 0.18) !important;
+  font-family: var(--mono) !important;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  font-size: 11px !important;
+}
+
+/* Resize Handle */
+.boxGrip {
+  color: var(--km-silver) !important;
+}
+.boxGrip:is(:hover, :focus-visible, :active):not(:disabled) {
+  color: var(--km-lavender) !important;
+  background: var(--km-violet-38) !important;
+}
+
+/* Welcome / Sign-In Card (Hybrid Blueprint Lavender Edition) */
+.welcome {
+  background-color: var(--km-midnight) !important;
+  background-image:
+    radial-gradient(ellipse 55% 48% at 24% 42%, rgba(118, 84, 184, 0.22), transparent 62%),
+    radial-gradient(ellipse 45% 40% at 80% 70%, rgba(185, 160, 245, 0.10), transparent 60%),
+    linear-gradient(to right, rgba(200, 197, 209, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(200, 197, 209, 0.055) 1px, transparent 1px) !important;
+  background-size: auto, auto, 60px 60px, 60px 60px !important;
+}
+
+.welcomeCard {
+  background: var(--km-charcoal) !important;
+  border: 1px solid var(--km-silver-28) !important;
+  border-radius: 22px !important;
+  box-shadow: 0 24px 72px rgba(0, 0, 0, 0.55) !important;
+}
+
+.welcome .intro {
+  background:
+    radial-gradient(circle at 30% 25%, rgba(118, 84, 184, 0.20), transparent 65%),
+    linear-gradient(to right, rgba(200, 197, 209, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(200, 197, 209, 0.06) 1px, transparent 1px),
+    var(--km-pill) !important;
+  background-size: auto, 30px 30px, 30px 30px, auto !important;
+  border-right: 2px solid var(--km-silver-28) !important;
+}
+
+.welcome h2 {
+  color: var(--km-pearl) !important;
+  font-weight: 800 !important;
+}
+
+.welcome em {
+  color: var(--km-lavender) !important;
+  text-shadow: 0 0 28px rgba(185, 160, 245, 0.35);
+}
+
+.welcome h1 {
+  color: var(--km-pearl) !important;
+  font-weight: 800 !important;
+}
+
+.welcome p {
+  color: var(--km-silver) !important;
+}
+
+.welcome .entry small {
+  color: var(--km-muted) !important;
+}
+
+.introDemo {
+  background: var(--km-charcoal) !important;
+  border: 1.5px solid rgba(185, 160, 245, 0.55) !important;
+  border-radius: 14px !important;
+  box-shadow: none !important;
+}
+
+.introDemo code {
+  color: var(--km-pearl) !important;
+  font-family: var(--mono) !important;
+}
+
+.introDemo code b {
+  color: var(--km-lavender) !important;
+}
+
+.introArray span {
+  color: var(--km-silver) !important;
+}
+
+.introArray b {
+  background: var(--km-pill) !important;
+  border: 2px solid var(--km-silver-28) !important;
+  border-radius: 10px !important;
+  color: var(--km-pearl) !important;
+}
+
+.introArray span:nth-child(2) b {
+  color: var(--km-midnight) !important;
+  background: var(--km-lavender) !important;
+  border-color: var(--km-lavender) !important;
+  box-shadow: 0 0 22px rgba(185, 160, 245, 0.48) !important;
+}
+
+.welcome .googleSign,
+.googleSign {
+  background: var(--km-lavender) !important;
+  color: var(--km-midnight) !important;
+  border: 1px solid var(--km-lavender) !important;
+  border-radius: 9px !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+
+.welcome .googleSign:hover:not(:disabled),
+.googleSign:hover:not(:disabled) {
+  background: var(--km-pearl) !important;
+  border-color: var(--km-pearl) !important;
+  box-shadow: none !important;
+}
+
+.welcome .lowKey,
+.lowKey {
+  background: var(--km-pill) !important;
+  border: 1px solid var(--km-silver-28) !important;
+  color: var(--km-pearl) !important;
+  border-radius: 9px !important;
+  font-weight: 600 !important;
+}
+
+.welcome .lowKey:hover:not(:disabled),
+.lowKey:hover:not(:disabled) {
+  border-color: var(--km-lavender) !important;
+  color: var(--km-lavender) !important;
+}
+
+/* Dialogs & Modals */
+dialog,
+.accountDialog,
+.historyDialog {
+  background: var(--km-charcoal) !important;
+  border: 3px solid var(--km-silver-55) !important;
+  border-radius: 26px !important;
+  color: var(--km-pearl) !important;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.72), 0 0 40px var(--km-violet-20) !important;
+}
