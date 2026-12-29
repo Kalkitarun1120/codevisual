@@ -489,8 +489,56 @@
     });
   }
 
+  function requestYouTubeAccessToken() {
+    return new Promise(async (resolve, reject) => {
+      let clientId = cachedConfig && cachedConfig.googleClientId;
+      if (!clientId) {
+        try {
+          const info = await fetchMe();
+          clientId = info && info.googleClientId;
+        } catch {}
+      }
+      if (!clientId) {
+        return reject(new Error('GOOGLE_CLIENT_ID is not configured on this server.'));
+      }
+      let settled = false;
+      const done = (fn, val) => {
+        if (settled) return;
+        settled = true;
+        fn(val);
+      };
+      const start = () => {
+        try {
+          const client = window.google.accounts.oauth2.initTokenClient({
+            client_id: clientId,
+            scope: 'https://www.googleapis.com/auth/youtube.readonly',
+            prompt: 'consent',
+            callback: (resp) => {
+              if (!resp || resp.error || !resp.access_token) {
+                return done(reject, new Error(resp && resp.error_description || 'YouTube permission was cancelled.'));
+              }
+              done(resolve, resp.access_token);
+            },
+            error_callback: (err) => {
+              const type = err && err.type;
+              if (type === 'popup_closed') done(reject, new Error('Google window closed before checking YouTube.'));
+              else if (type === 'popup_failed_to_open') done(reject, new Error('Popup blocked. Allow popups for this site and try again.'));
+              else done(reject, new Error('Could not open YouTube verification popup.'));
+            },
+          });
+          client.requestAccessToken({ prompt: 'consent' });
+        } catch (err) {
+          done(reject, err);
+        }
+      };
+      if (window.google && window.google.accounts && window.google.accounts.oauth2) start();
+      else loadGoogleGis().then(start).catch((err) => done(reject, err));
+    });
+  }
+
   window.CodeLensAuth = {
     openSignIn,
+    requestYouTubeAccessToken,
     fetchMe: async () => {
       const data = await fetchMe();
       return { ...data, user: toFirebaseLikeUser(data.user) };

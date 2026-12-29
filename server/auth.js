@@ -190,22 +190,41 @@ function getSessionUser(req) {
   return user;
 }
 
-function createSession(user) {
+const sessionGoogleTokens = new Map();
+
+function createSession(user, googleAccessToken = '') {
   const sid = crypto.randomBytes(32).toString('hex');
   authStore.sessions[sid] = {
     uid: user.uid,
     createdAt: Date.now(),
     expiresAt: Date.now() + SESSION_TTL_MS,
   };
+  if (googleAccessToken) {
+    sessionGoogleTokens.set(sid, googleAccessToken);
+  }
   saveAuthStore(authStore);
   return `${SESSION_COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`;
 }
 
+function getSessionGoogleToken(req) {
+  const sid = parseCookies(req)[SESSION_COOKIE];
+  if (!sid) return '';
+  return sessionGoogleTokens.get(sid) || '';
+}
+
+function setSessionGoogleToken(req, token) {
+  const sid = parseCookies(req)[SESSION_COOKIE];
+  if (sid && token) sessionGoogleTokens.set(sid, token);
+}
+
 function clearSession(req) {
   const sid = parseCookies(req)[SESSION_COOKIE];
-  if (sid && authStore.sessions[sid]) {
-    delete authStore.sessions[sid];
-    saveAuthStore(authStore);
+  if (sid) {
+    sessionGoogleTokens.delete(sid);
+    if (authStore.sessions[sid]) {
+      delete authStore.sessions[sid];
+      saveAuthStore(authStore);
+    }
   }
   return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 }
@@ -244,35 +263,34 @@ function getOrCreateVisitorId(req) {
 }
 
 function buildSessionPayload(user, visitorId) {
-  const payments = require('./payments');
+  const socialUnlock = require('./social_unlock');
   const now = Date.now();
-  const manual = payments.getUpiConfig().enabled;
-  const trials = payments.getTrialStatus(user, visitorId);
+  const social = socialUnlock.getStatus(user, visitorId);
+  const admin = socialUnlock.isAdminUser(user);
   if (!user) {
     return {
       uid: 'guest',
       email: '',
       admin: false,
-      manual,
-      trials,
-      subscription: null,
+      manual: false,
+      socialGate: true,
+      social,
+      subscription: social.unlocked ? { plan: 'free', end: now + 31536000000 } : null,
       review: null,
       now,
     };
   }
-  const admin = payments.isAdminUser(user);
-  const subscription = payments.getSubscription(user.uid);
-  const review = payments.getLatestReview(user.uid);
   return {
     uid: user.uid,
     email: user.email,
     displayName: user.displayName,
     photoURL: user.photoURL,
     admin,
-    manual,
-    trials,
-    subscription,
-    review,
+    manual: false,
+    socialGate: true,
+    social,
+    subscription: social.unlocked ? { plan: 'free', end: now + 31536000000 } : null,
+    review: null,
     now,
   };
 }
@@ -386,6 +404,8 @@ module.exports = {
   getSessionUser,
   getOrCreateVisitorId,
   createSession,
+  getSessionGoogleToken,
+  setSessionGoogleToken,
   clearSession,
   publicUser,
   buildSessionPayload,

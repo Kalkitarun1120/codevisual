@@ -16464,9 +16464,19 @@ function bg(e) {
 
 function xg() {
     var e;
-    let [t, n] = D.useState({ config: { mode: `local-gmail` }, payments: false, manual: true, freeTrials: 3, trials: { used: 0, limit: 3, remaining: 3 }, local: true }), [r, i] = D.useState(!0), [a, o] = D.useState(null), [s, c] = D.useState(null), [l, u] = D.useState(``), [d, f] = D.useState(``), [p, m] = D.useState(``), [h, g] = D.useState(null), _ = D.useRef(0), [v, y] = D.useState(`pro`), b = !s?.subscription && !s?.admin && (e = s?.review)?.status === `pending` && e.instantAccess === !0 && gg(e.plan) ? e.plan : null, __paid = !!(s?.subscription || s?.admin || b), __trials = s?.trials || t?.trials || { used: 0, limit: t?.freeTrials ?? 3, remaining: t?.freeTrials ?? 3 }, x = __paid || __trials.remaining > 0;
+    let [t, n] = D.useState({ config: { mode: `local-gmail` }, payments: false, manual: false, socialGate: true, social: { youtubeClicked: false, instagramClicked: false, unlocked: false }, local: true }), [r, i] = D.useState(!0), [a, o] = D.useState(null), [s, c] = D.useState(null), [l, u] = D.useState(``), [d, f] = D.useState(``), [p, m] = D.useState(``), [h, g] = D.useState(null), _ = D.useRef(0), [v, y] = D.useState(`pro`), b = null, __paid = !!(s?.admin || s?.social?.unlocked || t?.social?.unlocked), __trials = { used: 0, limit: 0, remaining: 0 }, x = __paid;
 
     function S(e) {
+        if (e === `plans` && window.CodeVisualSocialGate) {
+            window.CodeVisualSocialGate.open({
+                onUnlocked: status => {
+                    n(prev => ({ ...(prev || {}), social: status }));
+                    c(prev => ({ ...(prev || {}), social: status, subscription: status?.unlocked ? { plan: `free`, end: Date.now() + 31536000000 } : null }));
+                    f(``);
+                }
+            });
+            return
+        }
         m(e), f(``)
     }
     async function C(e = a) {
@@ -17911,10 +17921,7 @@ function s1({
         children: [N.jsxs(`button`, {
             className: `planButton`,
             onClick: () => e.show(`plans`),
-            children: [e.session?.sandbox ? `Test plans` : e.session?.admin ? `Owner` : hg[e.session?.subscription?.plan || e.provisional]?.name || (e.trials?.remaining > 0 ? e.trials.remaining + (e.trials.remaining === 1 ? ` free trial` : ` free trials`) : `Plans`), e.session?.subscription && N.jsxs(`span`, {
-                className: `expires`,
-                children: [`Expires `, a1(e.session.subscription.end).split(`,`)[0]]
-            })]
+            children: [e.session?.admin ? `Owner` : e.active ? `Unlocked ✓` : `Unlock Free`]
         }), N.jsxs(`button`, {
             className: `userButton`,
             "aria-label": e.user ? `My account` : `Sign in`,
@@ -18351,32 +18358,7 @@ function m1({
             } catch { }
             r(!0)
         }
-    }, [t, a]), !n || !a || !t ? null : N.jsxs(`aside`, {
-        className: `planPreview`,
-        "aria-label": `Debugger plans`,
-        children: [N.jsx(`button`, {
-            className: `tool`,
-            "aria-label": `Dismiss offer`,
-            onClick: () => r(!1),
-            children: N.jsx(gr, {
-                size: 15
-            })
-        }), N.jsx(`strong`, {
-            children: `Explore every step`
-        }), Object.entries(hg).map(([e, t]) => N.jsxs(`span`, {
-            children: [t.name, ` `, N.jsx(f1, {
-                id: e
-            }), ` `, t.months, ` months`, N.jsxs(`b`, {
-                children: [`₹`, (t.amount / 100 / t.months).toFixed(2), `/mo`]
-            })]
-        }, e)), N.jsxs(`button`, {
-            className: `compare`,
-            onClick: () => e.show(`plans`),
-            children: [`Compare plans `, N.jsx(ce, {
-                size: 14
-            })]
-        })]
-    })
+    }, [t, a]), null
 }
 
 function h1({
@@ -18425,13 +18407,7 @@ function h1({
                         }), N.jsx(`br`, {}), e.user.email]
                     })]
                 }), N.jsx(`p`, {
-                    children: e.provisional ? hg[e.provisional].name + ` access unlocked` : e.session?.admin ? `Owner access` : n ? hg[n.plan].name + ` · Expires ` + a1(n.end) : `Free · Run code and preview web pages`
-                }), e.session?.admin && N.jsxs(`button`, {
-                    className: `payBtn`,
-                    onClick: () => e.show(`payments`),
-                    children: [N.jsx(_n, {
-                        size: 16
-                    }), ` Payment approvals`]
+                    children: e.session?.admin ? `Owner access` : e.active ? `Free · Unlocked (YouTube & Instagram)` : `Locked · Follow & Subscribe to unlock`
                 }), e.session?.admin && N.jsxs(`button`, {
                     className: `lowKey`,
                     disabled: !!e.busy,
@@ -18439,15 +18415,13 @@ function h1({
                     children: [N.jsx(mr, {
                         size: 16
                     }), `View registered users`]
-                }), (e.provisional || !e.active) && e.session?.review?.status === `pending` && N.jsx(E_, {
-                    a: e
-                }), !e.active && e.session?.review?.status !== `pending` && N.jsxs(`button`, {
+                }), !e.active && N.jsxs(`button`, {
                     className: `payBtn`,
-                    onClick: () => e.show(`plans`),
-                    children: [`View plans `, N.jsx(ce, {
+                    onClick: () => { e.show(``); e.show(`plans`); },
+                    children: [`Follow & Subscribe Free `, N.jsx(ce, {
                         size: 16
                     })]
-                }), n && N.jsx(`button`, {
+                }), e.active && N.jsx(`button`, {
                     className: `payBtn`,
                     onClick: () => e.show(``),
                     children: `Back to debugger`
@@ -24804,13 +24778,13 @@ function g6({
                                     })]
                                 })]
                             }), N.jsx(`strong`, {
-                                children: `Watch each line run`
+                                children: `Follow & Subscribe to Unlock`
                             }), N.jsx(`p`, {
-                                children: `After 3 free trials, unlock Pro (₹9 / 1 month) or Max (₹49 / 6 months) to run and debug code step by step.`
+                                children: `Subscribe on YouTube (@Know_migo) and follow on Instagram (@know_migo) to run and visualize code step by step for free.`
                             }), N.jsx(`button`, {
                                 className: `payBtn`,
                                 onClick: () => e.show(`plans`),
-                                children: `View plans`
+                                children: `Follow & Subscribe Free`
                             })]
                         }), (e.active || bt > 0) && N.jsxs(N.Fragment, {
                             children: [N.jsx(S0, {

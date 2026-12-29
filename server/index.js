@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const auth = require('./auth');
 const payments = require('./payments');
+const socialUnlock = require('./social_unlock');
 const masterExcel = require('./master_excel');
 const runners = require('./runners');
 
@@ -331,12 +332,14 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && pathname === '/api/auth/google') {
       const body = await readJsonBody(req);
       let userData;
+      let accessToken = '';
       if (body.accessToken) {
         if (!auth.authConfig().googleClientId) {
           return sendJson(res, 400, { error: 'GOOGLE_CLIENT_ID is not configured on this server.' });
         }
         try {
-          userData = await auth.verifyGoogleAccessToken(String(body.accessToken));
+          accessToken = String(body.accessToken);
+          userData = await auth.verifyGoogleAccessToken(accessToken);
         } catch (err) {
           return sendJson(res, 401, { error: err.message || 'Invalid Google access token.' });
         }
@@ -363,13 +366,65 @@ const server = http.createServer(async (req, res) => {
         };
       }
       const user = auth.upsertUser(userData);
-      const cookie = auth.createSession(user);
-      return sendJson(res, 200, { user: auth.publicUser(user), session: auth.buildSessionPayload(user) }, cookie);
+      const { visitorId } = auth.getOrCreateVisitorId(req);
+      // Automatically run real-time YouTube subscription check right on Google login
+      if (accessToken && !socialUnlock.isAdminUser(user)) {
+        try {
+          await socialUnlock.verifyYouTubeSubscription(user, visitorId, accessToken);
+        } catch {}
+      }
+      const cookie = auth.createSession(user, accessToken);
+      return sendJson(res, 200, { user: auth.publicUser(user), session: auth.buildSessionPayload(user, visitorId) }, cookie);
     }
 
     if (req.method === 'POST' && pathname === '/api/auth/logout') {
       const cookie = auth.clearSession(req);
       return sendJson(res, 200, { ok: true }, cookie);
+    }
+
+    // Social Follow & Subscribe Unlock API (YouTube @Know_migo + Instagram @know_migo)
+    if (req.method === 'GET' && pathname === '/api/social/status') {
+      const user = auth.getSessionUser(req);
+      const { visitorId, setCookie } = auth.getOrCreateVisitorId(req);
+      return sendJson(res, 200, socialUnlock.getStatus(user, visitorId), setCookie);
+    }
+
+    if (req.method === 'POST' && pathname === '/api/social/step') {
+      const body = await readJsonBody(req);
+      const platform = body.platform === 'youtube' ? 'youtube' : body.platform === 'instagram' ? 'instagram' : '';
+      if (!platform) return sendJson(res, 400, { error: 'Invalid platform.' });
+      const user = auth.getSessionUser(req);
+      const { visitorId, setCookie } = auth.getOrCreateVisitorId(req);
+      return sendJson(res, 200, socialUnlock.recordStep(user, visitorId, platform), setCookie);
+    }
+
+    if (req.method === 'POST' && pathname === '/api/social/verify-youtube') {
+      const body = await readJsonBody(req);
+      const user = auth.getSessionUser(req);
+      const { visitorId, setCookie } = auth.getOrCreateVisitorId(req);
+      const token = String(body.accessToken || auth.getSessionGoogleToken(req) || '').trim();
+      if (body.accessToken && user) auth.setSessionGoogleToken(req, token);
+      try {
+        const result = await socialUnlock.verifyYouTubeSubscription(user, visitorId, token);
+        return sendJson(res, 200, result, setCookie);
+      } catch (err) {
+        return sendJson(res, err.status || 400, {
+          error: err.message,
+          needsReauth: !!err.needsReauth,
+          reason: err.reason || '',
+          status: socialUnlock.getStatus(user, visitorId),
+        }, setCookie);
+      }
+    }
+
+    if (req.method === 'POST' && pathname === '/api/social/unlock') {
+      const user = auth.getSessionUser(req);
+      const { visitorId, setCookie } = auth.getOrCreateVisitorId(req);
+      try {
+        return sendJson(res, 200, socialUnlock.completeUnlock(user, visitorId), setCookie);
+      } catch (err) {
+        return sendJson(res, err.status || 400, { error: err.message }, setCookie);
+      }
     }
 
     // CodeLens app API
@@ -378,13 +433,12 @@ const server = http.createServer(async (req, res) => {
       const user = auth.getSessionUser(req);
       const { visitorId, setCookie: visitorCookie } = auth.getOrCreateVisitorId(req);
       if (action === 'public') {
-        const upi = payments.getUpiConfig();
         return sendJson(res, 200, {
           config: auth.authConfig(),
           payments: false,
-          manual: upi.enabled,
-          freeTrials: upi.freeTrials,
-          trials: payments.getTrialStatus(user, visitorId),
+          manual: false,
+          socialGate: true,
+          social: socialUnlock.getStatus(user, visitorId),
           local: true,
         }, visitorCookie);
       }
@@ -392,92 +446,64 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, auth.buildSessionPayload(user, visitorId), visitorCookie);
       }
       if (action === 'members') {
-        if (!payments.isAdminUser(user)) {
+        if (!socialUnlock.isAdminUser(user)) {
           return sendJson(res, 403, { error: 'Admin access required.' });
         }
         const members = auth.listMembers();
         return sendJson(res, 200, { members, count: members.length, activeOnly: false });
       }
-      if (action === 'manualCheckout') {
-        const body = await readJsonBody(req);
-        try {
-          return sendJson(res, 200, payments.createManualCheckout(user, body.plan));
-        } catch (err) {
-          return sendJson(res, err.status || 400, { error: err.message });
-        }
-      }
-      if (action === 'submitManual') {
-        const body = await readJsonBody(req);
-        try {
-          return sendJson(res, 200, payments.submitManualUtr(user, body));
-        } catch (err) {
-          return sendJson(res, err.status || 400, { error: err.message });
-        }
-      }
-      if (action === 'reviewList') {
-        const body = req.method === 'POST' ? await readJsonBody(req) : {};
-        try {
-          return sendJson(res, 200, payments.listReviews(user, body));
-        } catch (err) {
-          return sendJson(res, err.status || 403, { error: err.message });
-        }
-      }
-      if (action === 'decideManual') {
-        const body = await readJsonBody(req);
-        try {
-          return sendJson(res, 200, payments.decideManual(user, body));
-        } catch (err) {
-          return sendJson(res, err.status || 400, { error: err.message });
-        }
-      }
       if (action === 'debug') {
-        const access = payments.consumeDebugAccess(user, visitorId);
-        if (!access.allowed) {
+        if (!socialUnlock.isAdminUser(user) && socialUnlock.needsYoutubeRecheck(user, visitorId)) {
+          const tok = auth.getSessionGoogleToken(req);
+          if (tok) {
+            try { await socialUnlock.verifyYouTubeSubscription(user, visitorId, tok); } catch {}
+          }
+        }
+        if (!socialUnlock.isUnlocked(user, visitorId)) {
           return sendJson(res, 403, {
-            error: `Your ${access.trials.limit} free visual debug trials are used. Choose Pro (₹9) or Max (₹49) to continue.`,
-            trials: access.trials,
+            error: 'Subscribe on YouTube (@Know_migo) and verify live, plus follow on Instagram (@know_migo) to unlock code visualization.',
+            social: socialUnlock.getStatus(user, visitorId),
           }, visitorCookie);
         }
         const body = req.method === 'POST' ? await readJsonBody(req) : {};
         const lang = String(body.language || 'java');
         return sendJson(res, 200, {
           recorder: lang === 'java' ? runners.JAVA_RECORDER : `local-${lang}-tracer`,
-          trials: access.trials,
-          usedTrial: access.usedTrial,
+          social: socialUnlock.getStatus(user, visitorId),
         }, visitorCookie);
       }
       return sendJson(res, 200, { ok: true, local: true });
     }
 
-    // Code execution endpoints (require active plan, admin, or active free-trial pass)
+    // Code execution endpoints (require YouTube subscribe + Instagram follow unlock or admin)
     if (req.method === 'POST' && pathname === '/api/execute/java') {
       const { visitorId } = auth.getOrCreateVisitorId(req);
-      if (!payments.canExecuteTrace(auth.getSessionUser(req), visitorId)) {
-        return sendJson(res, 403, { error: 'Your 3 free trials are used. Choose Pro (₹9 / 1 month) or Max (₹49 / 6 months) to continue.' });
+      if (!socialUnlock.isUnlocked(auth.getSessionUser(req), visitorId)) {
+        return sendJson(res, 403, { error: 'Subscribe on YouTube (@Know_migo) and follow on Instagram (@know_migo) to unlock code visualization.' });
       }
       return sendJson(res, 200, await runners.runJava(await readJsonBody(req)));
     }
     if (req.method === 'POST' && pathname === '/api/execute/python') {
       const body = await readJsonBody(req);
       const { visitorId } = auth.getOrCreateVisitorId(req);
-      if (!payments.canExecuteTrace(auth.getSessionUser(req), visitorId)) {
-        return sendJson(res, 403, { error: 'Your 3 free trials are used. Choose Pro (₹9 / 1 month) or Max (₹49 / 6 months) to continue.' });
+      if (!socialUnlock.isUnlocked(auth.getSessionUser(req), visitorId)) {
+        return sendJson(res, 403, { error: 'Subscribe on YouTube (@Know_migo) and follow on Instagram (@know_migo) to unlock code visualization.' });
       }
       return sendJson(res, 200, await runners.runPython(body));
     }
     if (req.method === 'POST' && pathname === '/api/execute/cpp') {
       const body = await readJsonBody(req);
       const { visitorId } = auth.getOrCreateVisitorId(req);
-      if (!payments.canExecuteTrace(auth.getSessionUser(req), visitorId)) {
-        return sendJson(res, 403, { error: 'Your 3 free trials are used. Choose Pro (₹9 / 1 month) or Max (₹49 / 6 months) to continue.' });
+      if (!socialUnlock.isUnlocked(auth.getSessionUser(req), visitorId)) {
+        return sendJson(res, 403, { error: 'Subscribe on YouTube (@Know_migo) and follow on Instagram (@know_migo) to unlock code visualization.' });
       }
       return sendJson(res, 200, await runners.runNative('cpp', body));
     }
     if (req.method === 'POST' && pathname === '/api/execute/c') {
       const body = await readJsonBody(req);
       const { visitorId } = auth.getOrCreateVisitorId(req);
-      if (!payments.canExecuteTrace(auth.getSessionUser(req), visitorId)) {
-        return sendJson(res, 403, { error: 'Your 3 free trials are used. Choose Pro (₹9 / 1 month) or Max (₹49 / 6 months) to continue.' });
+      if (!socialUnlock.isUnlocked(auth.getSessionUser(req), visitorId)) {
+        return sendJson(res, 403, { error: 'Subscribe on YouTube (@Know_migo) and follow on Instagram (@know_migo) to unlock code visualization.' });
       }
       return sendJson(res, 200, await runners.runNative('c', body));
     }
@@ -492,7 +518,6 @@ server.listen(PORT, HOST, () => {
   console.log(`CodeVisual live server running at http://${HOST}:${PORT}`);
   console.log(`MSVC C/C++ compiler: ${runners.hasMsvc() ? 'FOUND' : 'not found'}`);
   console.log(`Auth mode: ${auth.authConfig().mode === 'google-oauth' ? 'Direct Google OAuth 2.0' : 'Local Gmail (add GOOGLE_CLIENT_ID to .env for direct Google login)'}`);
-  const upi = payments.getUpiConfig();
-  console.log(`Payments: ${upi.enabled ? `Manual UPI QR (${upi.upiId}) | Admin: ${upi.adminEmail} | Instant access on UTR: ${upi.instantAccess}` : 'Disabled (set UPI_ID in .env)'}`);
+  console.log(`Access gate: Subscribe YouTube (${socialUnlock.YOUTUBE_URL} | ID: ${process.env.YOUTUBE_CHANNEL_ID || 'auto-resolve'}) + Follow Instagram (${socialUnlock.INSTAGRAM_URL})`);
   runners.warmMsvc();
 });
