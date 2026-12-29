@@ -109,7 +109,8 @@ function syncMasterExcel() {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     const payload = buildCombinedPayload();
     const tmpPath = MASTER_XLSX_PATH + '.tmp';
-    const res = spawnSync('python', [EXPORTER_SCRIPT, tmpPath], {
+    const pyBin = process.platform === 'win32' ? 'python' : 'python3';
+    const res = spawnSync(pyBin, [EXPORTER_SCRIPT, tmpPath], {
       input: JSON.stringify(payload),
       encoding: 'utf8',
       timeout: 10000,

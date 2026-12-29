@@ -90,7 +90,8 @@ function exportSpreadsheets(storeData) {
 
     // 2. Write real multi-sheet Microsoft Excel .xlsx workbook
     const tmpXlsx = XLSX_PATH + '.tmp';
-    const res = spawnSync('python', [EXCEL_SCRIPT, tmpXlsx], {
+    const pyBin = process.platform === 'win32' ? 'python' : 'python3';
+    const res = spawnSync(pyBin, [EXCEL_SCRIPT, tmpXlsx], {
       input: JSON.stringify(storeData),
       encoding: 'utf8',
       timeout: 8000,

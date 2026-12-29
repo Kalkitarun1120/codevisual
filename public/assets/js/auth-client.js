@@ -211,11 +211,29 @@
 
   let cachedConfig = null;
   let gisLoadPromise = null;
+  let prebuiltTokenClient = null;
+  let activePopupCallbacks = null;
 
   function loadGoogleGis() {
     if (gisLoadPromise) return gisLoadPromise;
     gisLoadPromise = new Promise((resolve, reject) => {
       if (window.google && window.google.accounts && window.google.accounts.oauth2) return resolve();
+      const existing = document.querySelector('script[src*="accounts.google.com/gsi/client"]');
+      if (existing) {
+        let tries = 0;
+        const poll = setInterval(() => {
+          tries++;
+          if (window.google && window.google.accounts && window.google.accounts.oauth2) {
+            clearInterval(poll);
+            resolve();
+          } else if (tries > 80) {
+            clearInterval(poll);
+            gisLoadPromise = null;
+            reject(new Error('Could not initialize Google Sign-In script.'));
+          }
+        }, 100);
+        return;
+      }
       const s = document.createElement('script');
       s.src = 'https://accounts.google.com/gsi/client';
       s.async = true;
@@ -230,14 +248,135 @@
     return gisLoadPromise;
   }
 
-  // Eagerly fetch auth config and preload Google GIS so clicking opens the popup immediately
+  function ensureTokenClient(clientId) {
+    if (prebuiltTokenClient) return prebuiltTokenClient;
+    if (!(window.google && window.google.accounts && window.google.accounts.oauth2)) return null;
+    prebuiltTokenClient = window.google.accounts.oauth2.initTokenClient({
+      client_id: clientId,
+      scope: 'openid email profile',
+      prompt: 'select_account',
+      callback: async (tokenResp) => {
+        const cb = activePopupCallbacks;
+        activePopupCallbacks = null;
+        if (!cb) return;
+        if (!tokenResp || tokenResp.error || !tokenResp.access_token) {
+          return cb.reject(new Error((tokenResp && tokenResp.error_description) || 'Google sign-in was cancelled.'));
+        }
+        try {
+          const auth = await postGoogleAuth({ accessToken: tokenResp.access_token });
+          cb.resolve(auth);
+        } catch (err) {
+          cb.reject(err);
+        }
+      },
+      error_callback: (err) => {
+        const cb = activePopupCallbacks;
+        activePopupCallbacks = null;
+        if (!cb) return;
+        const type = err && err.type;
+        if (type === 'popup_closed') {
+          cb.reject(new Error('The Google window closed. You can sign in again.'));
+        } else if (type === 'popup_failed_to_open') {
+          // Automatically fall back to official Google rendered button (works with FedCM / popup blockers)
+          openOfficialGoogleButtonFallback(clientId).then(cb.resolve, cb.reject);
+        } else {
+          cb.reject(new Error('Google sign-in could not start. Check your Authorized JavaScript origins.'));
+        }
+      },
+    });
+    return prebuiltTokenClient;
+  }
+
+  function openOfficialGoogleButtonFallback(clientId) {
+    injectStyles();
+    removeModal();
+    return new Promise(async (resolve, reject) => {
+      const is127 = location.hostname === '127.0.0.1';
+      const localhostUrl = location.href.replace('127.0.0.1', 'localhost');
+      const overlay = document.createElement('div');
+      overlay.id = MODAL_ID;
+      overlay.innerHTML = `
+        <div class="cl-auth-card" role="dialog" aria-modal="true" aria-labelledby="cl-auth-title">
+          <button type="button" class="cl-auth-close" aria-label="Close">&times;</button>
+          <div class="cl-auth-brand">${GOOGLE_ICON}<span>Google Sign-In · CodeVisual</span></div>
+          <h2 id="cl-auth-title">Sign in with Google</h2>
+          <p class="cl-auth-sub">Click Google's official button below to sign in:</p>
+          <div class="cl-gis-slot" id="cl-gis-fallback-btn"></div>
+          <div class="cl-auth-error" id="cl-auth-err" role="alert" hidden></div>
+          ${is127 ? `<a class="cl-auth-account" href="${escapeHtml(localhostUrl)}" style="text-decoration:none;justify-content:center;font-weight:600;color:#B9A0F5;">Switch to ${escapeHtml(localhostUrl)}</a>` : ''}
+          <div class="cl-auth-note">
+            If the Google button stays blank:<br/>
+            1. Add <code>${escapeHtml(location.origin)}</code> to Google Cloud → Credentials → <b>Authorized JavaScript origins</b>.<br/>
+            2. Allow popups / disable ad-blockers for this site and press <code>Ctrl+Shift+R</code>.
+          </div>
+        </div>
+      `;
+      let settled = false;
+      const onKey = (e) => { if (e.key === 'Escape') close(true); };
+      const close = (cancelled) => {
+        removeModal();
+        document.removeEventListener('keydown', onKey);
+        if (cancelled && !settled) {
+          settled = true;
+          reject(new Error('Google sign-in cancelled.'));
+        }
+      };
+      overlay.querySelector('.cl-auth-close').addEventListener('click', () => close(true));
+      overlay.addEventListener('click', (e) => { if (e.target === overlay) close(true); });
+      document.addEventListener('keydown', onKey);
+      document.body.appendChild(overlay);
+
+      try {
+        await loadGoogleGis();
+        const slot = overlay.querySelector('#cl-gis-fallback-btn');
+        window.google.accounts.id.initialize({
+          client_id: clientId,
+          callback: async (resp) => {
+            try {
+              const auth = await postGoogleAuth({ credential: resp.credential });
+              settled = true;
+              close(false);
+              resolve(auth);
+            } catch (err) {
+              const errEl = overlay.querySelector('#cl-auth-err');
+              if (errEl) { errEl.textContent = err.message; errEl.hidden = false; }
+            }
+          },
+        });
+        window.google.accounts.id.renderButton(slot, {
+          theme: 'outline',
+          size: 'large',
+          text: 'continue_with',
+          shape: 'pill',
+          width: 320,
+        });
+        setTimeout(() => {
+          if (slot && !slot.querySelector('iframe') && !slot.querySelector('[role="button"]')) {
+            const errEl = overlay.querySelector('#cl-auth-err');
+            if (errEl) {
+              errEl.textContent = `Google button did not load for ${location.origin}. Check Authorized JavaScript origins in Google Cloud Console or open on http://localhost:3000.`;
+              errEl.hidden = false;
+            }
+          }
+        }, 1800);
+      } catch (err) {
+        const errEl = overlay.querySelector('#cl-auth-err');
+        if (errEl) {
+          errEl.textContent = err.message || 'Could not load Google Sign-In script. Check your internet connection or ad-blocker.';
+          errEl.hidden = false;
+        }
+      }
+    });
+  }
+
+  // Eagerly fetch auth config, load Google GIS, and pre-initialize the token client synchronously
   (async function preloadAuth() {
     try {
       const res = await fetch('/api/auth/config', { cache: 'no-store' });
       if (res.ok) {
         cachedConfig = await res.json();
         if (cachedConfig.mode === 'google-oauth' && cachedConfig.googleClientId) {
-          loadGoogleGis().catch(() => {});
+          loadGoogleGis().then(() => ensureTokenClient(cachedConfig.googleClientId)).catch(() => {});
         }
       }
     } catch {}
@@ -274,54 +413,21 @@
   }
 
   function openGooglePopupDirectly(clientId) {
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      const done = (fn, val) => {
-        if (settled) return;
-        settled = true;
-        fn(val);
-      };
-
-      const start = () => {
+    // Call synchronously using prebuilt tokenClient to preserve the user click gesture
+    const readyClient = ensureTokenClient(clientId);
+    if (readyClient) {
+      return new Promise((resolve, reject) => {
+        activePopupCallbacks = { resolve, reject };
         try {
-          const client = window.google.accounts.oauth2.initTokenClient({
-            client_id: clientId,
-            scope: 'openid email profile',
-            prompt: 'select_account',
-            callback: async (tokenResp) => {
-              if (!tokenResp || tokenResp.error || !tokenResp.access_token) {
-                return done(reject, new Error(tokenResp && tokenResp.error_description || 'Google sign-in was cancelled.'));
-              }
-              try {
-                const auth = await postGoogleAuth({ accessToken: tokenResp.access_token });
-                done(resolve, auth);
-              } catch (err) {
-                done(reject, err);
-              }
-            },
-            error_callback: (err) => {
-              const type = err && err.type;
-              if (type === 'popup_closed') {
-                done(reject, new Error('The Google window closed. You can sign in again.'));
-              } else if (type === 'popup_failed_to_open') {
-                done(reject, new Error('Popup blocked. Allow popups for this site and try again.'));
-              } else {
-                done(reject, new Error('Google sign-in could not start. Check your Authorized JavaScript origins.'));
-              }
-            },
-          });
-          client.requestAccessToken({ prompt: 'select_account' });
+          readyClient.requestAccessToken({ prompt: 'select_account' });
         } catch (err) {
-          done(reject, err);
+          activePopupCallbacks = null;
+          openOfficialGoogleButtonFallback(clientId).then(resolve, reject);
         }
-      };
-
-      if (window.google && window.google.accounts && window.google.accounts.oauth2) {
-        start();
-      } else {
-        loadGoogleGis().then(start).catch((err) => done(reject, err));
-      }
-    });
+      });
+    }
+    // GIS wasn't ready yet — open the official rendered Google button fallback (never silently fails with popup blocked!)
+    return openOfficialGoogleButtonFallback(clientId);
   }
 
   function openSignIn() {

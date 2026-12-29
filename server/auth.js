@@ -124,7 +124,8 @@ function exportUsersSpreadsheets(store) {
         trialsRemaining: u.trialsRemaining === 'UNLIMITED' ? -1 : u.trialsRemaining,
       })),
     };
-    const res = spawnSync('python', [USERS_EXCEL_SCRIPT, tmpXlsx], {
+    const pyBin = process.platform === 'win32' ? 'python' : 'python3';
+    const res = spawnSync(pyBin, [USERS_EXCEL_SCRIPT, tmpXlsx], {
       input: JSON.stringify(safePayload),
       encoding: 'utf8',
       timeout: 8000,

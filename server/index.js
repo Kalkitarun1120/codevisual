@@ -10,7 +10,7 @@ const masterExcel = require('./master_excel');
 const runners = require('./runners');
 
 const PORT = Number(process.env.PORT || 3000);
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const RATE_BUCKETS = new Map();
@@ -42,7 +42,8 @@ function checkRateLimit(req, bucketName, maxPerMinute) {
 function applySecurityHeaders(res, isHtml = false) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Referrer-Policy', 'same-origin');
+  // Google Identity Services requires sending origin in Referer to validate Authorized JavaScript origins
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
@@ -51,13 +52,13 @@ function applySecurityHeaders(res, isHtml = false) {
       'Content-Security-Policy',
       [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com blob:",
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
+        "script-src 'self' 'unsafe-inline' https://accounts.google.com https://accounts.google.com/gsi/ https://apis.google.com blob:",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com https://accounts.google.com/gsi/",
         "font-src 'self' https://fonts.gstatic.com data:",
-        "img-src 'self' data: blob: https://*.googleusercontent.com",
-        "connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com",
+        "img-src 'self' data: blob: https://*.googleusercontent.com https://accounts.google.com",
+        "connect-src 'self' https://accounts.google.com https://accounts.google.com/gsi/ https://oauth2.googleapis.com https://www.googleapis.com",
         "worker-src 'self' blob:",
-        "frame-src 'self' https://accounts.google.com",
+        "frame-src 'self' https://accounts.google.com https://accounts.google.com/gsi/",
         "frame-ancestors 'none'",
         "base-uri 'self'",
         "form-action 'self'",

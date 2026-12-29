@@ -190,6 +190,9 @@ async function runJava(body) {
   }
 }
 
+const PYTHON_BIN = process.platform === 'win32' ? 'python' : 'python3';
+const IS_WIN = process.platform === 'win32';
+
 async function runPython(body) {
   const source = String(body.source || '');
   const input = String(body.input || '');
@@ -199,7 +202,7 @@ async function runPython(body) {
     return { output: '', frames: [], error: 'Limit code and input to 50,000 characters each.', limited: false, warning: '' };
   }
 
-  const run = await runProcess('python', [PYTHON_TRACER_PATH], {
+  const run = await runProcess(PYTHON_BIN, [PYTHON_TRACER_PATH], {
     stdin: JSON.stringify({ source, input, trace }),
     timeoutMs: EXEC_TIMEOUT_MS,
   });
@@ -218,11 +221,16 @@ async function runPython(body) {
 }
 
 async function compileAndRunNative(dir, srcFile, exeFile, isCpp, input, env) {
-  const args = isCpp
-    ? ['/nologo', '/std:c++17', '/EHsc', '/utf-8', '/O1', `/Fe:${exeFile}`, srcFile]
-    : ['/nologo', '/std:c11', '/utf-8', '/O1', `/Fe:${exeFile}`, srcFile];
+  const compiler = IS_WIN ? 'cl.exe' : (isCpp ? 'g++' : 'gcc');
+  const args = IS_WIN
+    ? (isCpp
+      ? ['/nologo', '/std:c++17', '/EHsc', '/utf-8', '/O1', `/Fe:${exeFile}`, srcFile]
+      : ['/nologo', '/std:c11', '/utf-8', '/O1', `/Fe:${exeFile}`, srcFile])
+    : (isCpp
+      ? ['-std=c++17', '-O1', '-o', exeFile, srcFile]
+      : ['-std=c11', '-O1', '-o', exeFile, srcFile]);
 
-  const compile = await runProcess('cl.exe', args, { cwd: dir, env, timeoutMs: EXEC_TIMEOUT_MS });
+  const compile = await runProcess(compiler, args, { cwd: dir, env: IS_WIN ? env : process.env, timeoutMs: EXEC_TIMEOUT_MS });
   if (compile.timedOut) {
     return { stage: 'compile', ok: false, error: 'Compilation timed out.', stdout: '', stderr: '', ms: compile.ms };
   }
@@ -237,7 +245,7 @@ async function compileAndRunNative(dir, srcFile, exeFile, isCpp, input, env) {
     return { stage: 'compile', ok: false, error: rawErr || 'Compilation failed.', stdout: '', stderr: rawErr, ms: compile.ms };
   }
 
-  const run = await runProcess(exeFile, [], { cwd: dir, env, stdin: input, timeoutMs: EXEC_TIMEOUT_MS });
+  const run = await runProcess(exeFile, [], { cwd: dir, env: IS_WIN ? env : process.env, stdin: input, timeoutMs: EXEC_TIMEOUT_MS });
   if (run.timedOut) {
     return { stage: 'run', ok: false, stdout: run.stdout, stderr: 'Stopped after 15 seconds. Check your loops and input.', error: 'Stopped after 15 seconds. Check your loops and input.', ms: run.ms };
   }
@@ -255,9 +263,11 @@ async function runNative(lang, body) {
     return { output: '', frames: [], error: 'Limit code and input to 50,000 characters each.', limited: false, warning: '' };
   }
 
-  let env;
-  try { env = await getMsvcEnv(); } catch (err) {
-    return { output: '', frames: [], error: err.message, limited: false, warning: '' };
+  let env = process.env;
+  if (IS_WIN) {
+    try { env = await getMsvcEnv(); } catch (err) {
+      return { output: '', frames: [], error: err.message, limited: false, warning: '' };
+    }
   }
 
   const dir = makeTempDir(`codelens-${lang}-`);
