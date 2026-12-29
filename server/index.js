@@ -24,7 +24,8 @@ setInterval(() => {
 }, 60 * 1000).unref();
 
 function getClientIp(req) {
-  return String(req.socket?.remoteAddress || 'local');
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || String(req.socket?.remoteAddress || 'local');
 }
 
 function checkRateLimit(req, bucketName, maxPerMinute) {
@@ -67,15 +68,27 @@ function applySecurityHeaders(res, isHtml = false) {
   }
 }
 
+const ALLOWED_HOSTS = new Set(
+  [
+    'codevisual-rho.vercel.app',
+    'codevisual-u6sh.onrender.com',
+    ...(process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '')).filter(Boolean),
+  ]
+);
+
 function isSameOriginPost(req) {
-  const fetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
-  if (fetchSite === 'cross-site') return false;
   const origin = req.headers.origin;
-  if (!origin) return true; // non-browser curl/same-origin clients without Origin header
+  const fetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  if (!origin) return fetchSite !== 'cross-site';
   try {
     const o = new URL(origin);
+    const originHost = o.host.toLowerCase();
     const host = String(req.headers.host || '').toLowerCase();
-    return o.host.toLowerCase() === host;
+    const fwdHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim().toLowerCase();
+    if (originHost === host || (fwdHost && originHost === fwdHost) || ALLOWED_HOSTS.has(originHost)) {
+      return true;
+    }
+    return false;
   } catch {
     return false;
   }
